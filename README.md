@@ -1,3 +1,11 @@
+# ICE, local fork
+
+A local build of ICE with one change: a mission the game refuses to start is skipped for 15 minutes instead of retried forever, and every refusal is logged to dalamud.log under `[ICE fork]`. When every mission on the board refuses, ICE stops and goes home through Lifestream (`/li auto`).
+
+- Build with `./build.sh`. It passes the Mac Dalamud path, which the NotificationMasterAPI submodule hardcodes for Windows, and enables Windows targeting for ICE's Windows Forms reference.
+- Load `ICE/bin/Release/ICE.dll` as a dev plugin, with the repo version of ICE disabled. The internal name stays `ICE`, so both share `pluginConfigs/ICE` and must never be enabled together.
+- Branch `patches`, local only; `upstream` is LeontopodiumNivale14/Ices-Cosmic-Exploration.
+
 # Ices Cosmic Exploration (ICE)
 
 Repo: `https://puni.sh/api/repository/ice`

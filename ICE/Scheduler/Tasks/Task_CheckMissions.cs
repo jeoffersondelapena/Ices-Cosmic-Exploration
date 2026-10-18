@@ -178,6 +178,9 @@ namespace ICE.Scheduler.Tasks
                 if (mission.Value.TerritoryId != Player.Territory.RowId)
                     continue;
 
+                if (Fork.RefusedMissions.IsSkipped(mission.Key))
+                    continue;
+
                 bool provisional = mission.Value.IsProvisional;
 
                 var missionId = mission.Key;
@@ -563,6 +566,8 @@ namespace ICE.Scheduler.Tasks
                     if (mode == ModeSelect.LevelMode)
                     {
                         var levelingMission = missionList.FirstOrDefault();
+                        if (levelingMission == 0)
+                            return true;
                         var levelingInfo = CosmicHelper.SheetMissionDict[levelingMission];
 
                         IceLogging.Verbose($"Leveling Mission: Job: {Mission_Settings.SelectedJob} | Mission: {levelingMission} | Level: {levelingInfo.Level}");
@@ -600,6 +605,7 @@ namespace ICE.Scheduler.Tasks
                             IceLogging.Verbose("We need to unlock the Lv. 50 Missions [C Rank] so we get better exp gains", tag);
                             missionId = basicMissionList
                                 .Where(x => CosmicHelper.Unlock_MissionList.Contains(x))
+                                .Where(x => !Fork.RefusedMissions.IsSkipped(x))
                                 .Where(x => CosmicHelper.SheetMissionDict[x].Drank)
                                 .Where(x => CosmicHelper.SheetMissionDict[x].CompletionStatus is CosmicHelper.Status.None)
                                 .FirstOrDefault();
@@ -610,6 +616,7 @@ namespace ICE.Scheduler.Tasks
                             IceLogging.Verbose("We need to unlock the Lv. 90 Missions [B Rank] so we get better exp gains", tag);
                             missionId = basicMissionList
                                 .Where(x => CosmicHelper.Unlock_MissionList.Contains(x))
+                                .Where(x => !Fork.RefusedMissions.IsSkipped(x))
                                 .Where(x => CosmicHelper.SheetMissionDict[x].CRank)
                                 .Where(x => CosmicHelper.SheetMissionDict[x].CompletionStatus is CosmicHelper.Status.None)
                                 .FirstOrDefault();
@@ -1161,6 +1168,7 @@ namespace ICE.Scheduler.Tasks
 
             if (CosmicHelper.CurrentLunarMission != 0)
             {
+                Fork.RefusedMissions.Started(CosmicHelper.CurrentLunarMission, reroll);
                 retryCheck = 0;
                 Mission_Settings.ResetNodeCounter();
 
@@ -1191,7 +1199,15 @@ namespace ICE.Scheduler.Tasks
                     if (allmissions.Contains(missionId))
                     {
                         if (EzThrottler.Throttle("Selecting Mission", 1000))
+                        {
+                            if (Fork.RefusedMissions.GiveUp(missionId))
+                            {
+                                Fork.RefusedMissions.Skip(missionId, reroll);
+                                P.TaskManager.Tasks.Clear();
+                                return true;
+                            }
                             InitiateMission(missionId);
+                        }
                     }
                     else
                     {
@@ -1286,6 +1302,8 @@ namespace ICE.Scheduler.Tasks
                         foreach (var mission in missionInfo.StellerMissions)
                         {
                             var missionId = mission.MissionId;
+                            if (Fork.RefusedMissions.IsSkipped(missionId))
+                                continue;
 
                             // Increment appearance count
                             if (!Mission_Settings.missionApperenceCount.ContainsKey(missionId))
@@ -1494,7 +1512,7 @@ namespace ICE.Scheduler.Tasks
                             if (MissionLibrary[MissionKind.B].Count > 0)
                             {
                                 IceLogging.Debug("Leveling mode is active. Need to find a valid C or D Rank mission", tag);
-                                var mission = missionInfo.StellerMissions.Where(m => CosmicHelper.SheetMissionDict[m.MissionId].Level == 50).FirstOrDefault();
+                                var mission = missionInfo.StellerMissions.Where(m => CosmicHelper.SheetMissionDict[m.MissionId].Level == 50 && !Fork.RefusedMissions.IsSkipped(m.MissionId)).FirstOrDefault();
 
                                 if (mission != null)
                                 {
@@ -1502,7 +1520,7 @@ namespace ICE.Scheduler.Tasks
                                 }
                                 else
                                 {
-                                    mission = missionInfo.StellerMissions.Where(m => CosmicHelper.SheetMissionDict[m.MissionId].Level == 10).FirstOrDefault();
+                                    mission = missionInfo.StellerMissions.Where(m => CosmicHelper.SheetMissionDict[m.MissionId].Level == 10 && !Fork.RefusedMissions.IsSkipped(m.MissionId)).FirstOrDefault();
 
                                     if (mission != null)
                                         missionToAbandon = mission.MissionId;
@@ -1510,7 +1528,7 @@ namespace ICE.Scheduler.Tasks
                             }
                             else if (MissionLibrary[MissionKind.C].Count > 0)
                             {
-                                var mission = missionInfo.StellerMissions.Where(m => CosmicHelper.SheetMissionDict[m.MissionId].Level == 10).FirstOrDefault();
+                                var mission = missionInfo.StellerMissions.Where(m => CosmicHelper.SheetMissionDict[m.MissionId].Level == 10 && !Fork.RefusedMissions.IsSkipped(m.MissionId)).FirstOrDefault();
                                 if (mission != null)
                                     missionToAbandon = mission.MissionId;
                             }
@@ -1523,6 +1541,12 @@ namespace ICE.Scheduler.Tasks
                                     new(() => Mission_ChangeJob(missionToAbandon)),
                                     new(() => GrabMission(missionToAbandon, true))
                                 );
+                            return true;
+                        }
+
+                        if (Fork.RefusedMissions.AllSkipped(missionInfo.StellerMissions.Select(m => m.MissionId)))
+                        {
+                            Fork.RefusedMissions.StopAllRefused();
                             return true;
                         }
                     }

@@ -82,6 +82,7 @@ public sealed partial class ICE : IDalamudPlugin
         AutoHook = new();
         GlamourIpc = new(Svc.PluginInterface);
         NotificationIPC = new();
+        Fork.RefusedMissions.Init();
 
         TaskManager = new(new(showDebug: false, timeLimitMS: 10 * 60 * 3000));
 
@@ -271,6 +272,7 @@ public sealed partial class ICE : IDalamudPlugin
         GenericHelpers.Safe(TextAdvancedManager.UnlockTA);
         GenericHelpers.Safe(YesAlreadyManager.Unlock);
         GenericHelpers.Safe(PictoService.Dispose);
+        GenericHelpers.Safe(Fork.RefusedMissions.Dispose);
         ECommonsMain.Dispose();
     }
 
