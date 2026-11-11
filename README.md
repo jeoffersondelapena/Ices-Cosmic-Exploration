@@ -1,10 +1,14 @@
 # ICE, local fork
 
-A local build of ICE with one change: a mission the game refuses to start is skipped for 15 minutes instead of retried forever, and every refusal is logged to dalamud.log under `[ICE fork]`. When every mission on the board refuses, ICE stops and goes home through Lifestream (`/li auto`).
+A local build of ICE with a few changes around missions the game will not start:
+
+- A mission the game refuses to start is skipped for 15 minutes instead of retried forever, and every start and refusal is logged to dalamud.log under `[ICE fork]`.
+- A collectables mission is never started, not even as reroll fodder, while the character lacks Inscrutable Tastes: the board greys those out and a direct start fails without a word.
+- When every mission of the rank ICE needs is blocked (refused, or collectables-locked), or every mission on the board is, ICE stops with the reason in chat and goes home through Lifestream (`/li auto`). Abandoning a mission of another rank never reshuffles the needed one, so looping there was pointless. Upstream's own collectables and reduction stops go home the same way.
 
 - Build with `./build.sh`. It passes the Mac Dalamud path, which the NotificationMasterAPI submodule hardcodes for Windows, and enables Windows targeting for ICE's Windows Forms reference.
 - Load `ICE/bin/Release/ICE.dll` as a dev plugin, with the repo version of ICE disabled. The internal name stays `ICE`, so both share `pluginConfigs/ICE` and must never be enabled together.
-- Branch `patches`, local only; `upstream` is LeontopodiumNivale14/Ices-Cosmic-Exploration.
+- Branch `patches` at github.com/jeoffersondelapena/Ices-Cosmic-Exploration; the upstream-sync workflow rebases it onto `upstream` (LeontopodiumNivale14/Ices-Cosmic-Exploration), builds it and publishes the build. A change made here is pushed first, then built and installed with the sync script (`upstream_sync.py --build ICE`, and `--install-now ICE` while the game runs).
 
 # Ices Cosmic Exploration (ICE)
 

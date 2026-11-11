@@ -37,10 +37,17 @@ internal static class RefusedMissions
     internal static bool IsSkipped(uint missionId)
         => SkipUntil.TryGetValue(missionId, out var until) && until > DateTime.Now;
 
-    internal static bool AllSkipped(IEnumerable<uint> missionIds)
+    // greyed out on the board until Inscrutable Tastes is done; a direct start fails without a chat line (2026-11-11)
+    internal static bool NeedsCollectables(uint missionId)
+        => CosmicHelper.SheetMissionDict.TryGetValue(missionId, out var m)
+           && m.Attributes.HasFlag(MissionAttributes.Collectables) && !QuestCheck.CollectablesUnlocked();
+
+    internal static bool IsBlocked(uint missionId) => IsSkipped(missionId) || NeedsCollectables(missionId);
+
+    internal static bool AllBlocked(IEnumerable<uint> missionIds)
     {
         var ids = missionIds.ToList();
-        return ids.Count > 0 && ids.All(IsSkipped);
+        return ids.Count > 0 && ids.All(IsBlocked);
     }
 
     internal static bool GiveUp(uint missionId)
@@ -77,10 +84,23 @@ internal static class RefusedMissions
 
     // nothing on the board will start: stop and wait at home
     internal static void StopAllRefused()
+        => Stop("Every mission on the board refused to start, so ICE stopped and is heading home. "
+            + "The dalamud log lines tagged [ICE fork] have the details.");
+
+    internal static void StopRankBlocked(IEnumerable<uint> missionIds)
     {
-        const string text = "Every mission on the board refused to start, so ICE stopped and is heading home. "
-            + "The dalamud log lines tagged [ICE fork] have the details.";
-        PluginLog.Warning($"{Tag} {text} {Context(true)}");
+        var ids = missionIds.ToList();
+        var text = ids.All(NeedsCollectables)
+            ? "ICE stopped and is heading home: every mission of the rank it needs is a collectables mission, and this "
+              + "character has not unlocked collectables. Complete the quest Inscrutable Tastes in Foundation, then start ICE again."
+            : "ICE stopped and is heading home: every mission of the rank it needs refused to start, and rerolling the other "
+              + "ranks never changes them. The dalamud log lines tagged [ICE fork] have the details.";
+        Stop(text, $"Blocked: [{string.Join("; ", ids.Select(id => $"{Describe(id)} {Reason(id)}"))}].");
+    }
+
+    internal static void Stop(string text, string detail = "")
+    {
+        PluginLog.Warning($"{Tag} {text} {detail} {Context(true)}");
         Svc.Chat.Print(new XivChatEntry { Message = text, Name = "I.C.E.", Type = XivChatType.Notice });
         SchedulerMain.DisablePlugin();
         P.Lifestream.ExecuteCommand("auto");
@@ -103,6 +123,9 @@ internal static class RefusedMissions
         => CosmicHelper.SheetMissionDict.TryGetValue(missionId, out var m)
             ? $"{missionId} '{m.Name}' (rank {m.Rank}, level {m.Level}, {m.Attributes})"
             : missionId.ToString();
+
+    private static string Reason(uint missionId)
+        => NeedsCollectables(missionId) ? "needs collectables" : IsSkipped(missionId) ? "refused, skipped" : "startable";
 
     private static string Context(bool reroll)
     {

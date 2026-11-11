@@ -578,13 +578,8 @@ namespace ICE.Scheduler.Tasks
                                 "Please go to Foundation and complete: Inscrutable Tastes";
 
                             IceLogging.Info(warningText, tag);
-                            Svc.Chat.Print(new()
-                            {
-                                Message = warningText,
-                                Name = "I.C.E.",
-                                Type = Dalamud.Game.Text.XivChatType.Notice
-                            });
-                            SchedulerMain.DisablePlugin();
+                            Fork.RefusedMissions.Stop(warningText);
+                            return true;
                         }
 
                         if (basicMissionList.Contains(levelingMission))
@@ -605,7 +600,7 @@ namespace ICE.Scheduler.Tasks
                             IceLogging.Verbose("We need to unlock the Lv. 50 Missions [C Rank] so we get better exp gains", tag);
                             missionId = basicMissionList
                                 .Where(x => CosmicHelper.Unlock_MissionList.Contains(x))
-                                .Where(x => !Fork.RefusedMissions.IsSkipped(x))
+                                .Where(x => !Fork.RefusedMissions.IsBlocked(x))
                                 .Where(x => CosmicHelper.SheetMissionDict[x].Drank)
                                 .Where(x => CosmicHelper.SheetMissionDict[x].CompletionStatus is CosmicHelper.Status.None)
                                 .FirstOrDefault();
@@ -616,7 +611,7 @@ namespace ICE.Scheduler.Tasks
                             IceLogging.Verbose("We need to unlock the Lv. 90 Missions [B Rank] so we get better exp gains", tag);
                             missionId = basicMissionList
                                 .Where(x => CosmicHelper.Unlock_MissionList.Contains(x))
-                                .Where(x => !Fork.RefusedMissions.IsSkipped(x))
+                                .Where(x => !Fork.RefusedMissions.IsBlocked(x))
                                 .Where(x => CosmicHelper.SheetMissionDict[x].CRank)
                                 .Where(x => CosmicHelper.SheetMissionDict[x].CompletionStatus is CosmicHelper.Status.None)
                                 .FirstOrDefault();
@@ -961,13 +956,8 @@ namespace ICE.Scheduler.Tasks
                         "Please go to Foundation and complete the quest: Inscrutable Tastes";
 
                     IceLogging.Info(warningText, tag);
-                    Svc.Chat.Print(new()
-                    {
-                        Message = warningText,
-                        Name = "I.C.E.",
-                        Type = Dalamud.Game.Text.XivChatType.Notice
-                    });
-                    SchedulerMain.DisablePlugin();
+                    Fork.RefusedMissions.Stop(warningText);
+                    return;
                 }
 
                 if (isReducable && !QuestCheck.ReductionUnlocked())
@@ -976,13 +966,8 @@ namespace ICE.Scheduler.Tasks
                         "Please go to Mor Dhona and complete the quest: No longer a collectable";
 
                     IceLogging.Info(warningText, tag);
-                    Svc.Chat.Print(new()
-                    {
-                        Message = warningText,
-                        Name = "I.C.E.",
-                        Type = Dalamud.Game.Text.XivChatType.Notice
-                    });
-                    SchedulerMain.DisablePlugin();
+                    Fork.RefusedMissions.Stop(warningText);
+                    return;
                 }
             }
 
@@ -1302,7 +1287,7 @@ namespace ICE.Scheduler.Tasks
                         foreach (var mission in missionInfo.StellerMissions)
                         {
                             var missionId = mission.MissionId;
-                            if (Fork.RefusedMissions.IsSkipped(missionId))
+                            if (Fork.RefusedMissions.IsBlocked(missionId))
                                 continue;
 
                             // Increment appearance count
@@ -1348,6 +1333,27 @@ namespace ICE.Scheduler.Tasks
                             IceLogging.Info("We don't have any basic missions enabled under the following class\n" +
                                 $"{Mission_Settings.SelectedJob}. So we're just going to clear -> Reset (Assuming we're checking for timed and such)");
                             P.TaskManager.Tasks.Clear();
+                            return true;
+                        }
+
+                        // fork: the ranks the library asks for are on the board, but none of their missions can start, and
+                        // abandoning another rank never reshuffles them: stop at home instead of looping
+                        var wantedRanks = new List<int>();
+                        if (MissionLibrary[MissionKind.Ex].Count > 0 || MissionLibrary[MissionKind.A].Count > 0)
+                            wantedRanks.AddRange(new[] { 4, 5, 6 });
+                        if (MissionLibrary[MissionKind.B].Count > 0)
+                            wantedRanks.Add(3);
+                        if (MissionLibrary[MissionKind.C].Count > 0)
+                            wantedRanks.Add(2);
+                        if (MissionLibrary[MissionKind.D].Count > 0)
+                            wantedRanks.Add(1);
+                        var wantedOnBoard = missionInfo.StellerMissions
+                            .Select(m => m.MissionId)
+                            .Where(id => wantedRanks.Contains((int)CosmicHelper.SheetMissionDict[id].Rank))
+                            .ToList();
+                        if (Fork.RefusedMissions.AllBlocked(wantedOnBoard))
+                        {
+                            Fork.RefusedMissions.StopRankBlocked(wantedOnBoard);
                             return true;
                         }
 
@@ -1512,7 +1518,7 @@ namespace ICE.Scheduler.Tasks
                             if (MissionLibrary[MissionKind.B].Count > 0)
                             {
                                 IceLogging.Debug("Leveling mode is active. Need to find a valid C or D Rank mission", tag);
-                                var mission = missionInfo.StellerMissions.Where(m => CosmicHelper.SheetMissionDict[m.MissionId].Level == 50 && !Fork.RefusedMissions.IsSkipped(m.MissionId)).FirstOrDefault();
+                                var mission = missionInfo.StellerMissions.Where(m => CosmicHelper.SheetMissionDict[m.MissionId].Level == 50 && !Fork.RefusedMissions.IsBlocked(m.MissionId)).FirstOrDefault();
 
                                 if (mission != null)
                                 {
@@ -1520,7 +1526,7 @@ namespace ICE.Scheduler.Tasks
                                 }
                                 else
                                 {
-                                    mission = missionInfo.StellerMissions.Where(m => CosmicHelper.SheetMissionDict[m.MissionId].Level == 10 && !Fork.RefusedMissions.IsSkipped(m.MissionId)).FirstOrDefault();
+                                    mission = missionInfo.StellerMissions.Where(m => CosmicHelper.SheetMissionDict[m.MissionId].Level == 10 && !Fork.RefusedMissions.IsBlocked(m.MissionId)).FirstOrDefault();
 
                                     if (mission != null)
                                         missionToAbandon = mission.MissionId;
@@ -1528,7 +1534,7 @@ namespace ICE.Scheduler.Tasks
                             }
                             else if (MissionLibrary[MissionKind.C].Count > 0)
                             {
-                                var mission = missionInfo.StellerMissions.Where(m => CosmicHelper.SheetMissionDict[m.MissionId].Level == 10 && !Fork.RefusedMissions.IsSkipped(m.MissionId)).FirstOrDefault();
+                                var mission = missionInfo.StellerMissions.Where(m => CosmicHelper.SheetMissionDict[m.MissionId].Level == 10 && !Fork.RefusedMissions.IsBlocked(m.MissionId)).FirstOrDefault();
                                 if (mission != null)
                                     missionToAbandon = mission.MissionId;
                             }
@@ -1544,7 +1550,7 @@ namespace ICE.Scheduler.Tasks
                             return true;
                         }
 
-                        if (Fork.RefusedMissions.AllSkipped(missionInfo.StellerMissions.Select(m => m.MissionId)))
+                        if (Fork.RefusedMissions.AllBlocked(missionInfo.StellerMissions.Select(m => m.MissionId)))
                         {
                             Fork.RefusedMissions.StopAllRefused();
                             return true;
