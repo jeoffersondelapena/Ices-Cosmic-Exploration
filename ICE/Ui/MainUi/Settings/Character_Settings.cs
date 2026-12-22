@@ -782,35 +782,24 @@ namespace ICE.Ui.MainUi.Settings
             // Mount picker button
             if (ov == null)
             {
-                if (ImGui.Button("Select Mounting Option"))
-                    OpenMountPopup();
-                ImGui.SameLine();
                 ImGui.AlignTextToFramePadding();
-                ImGui.Text($"Mount: {C.MountName}");
+                ImGui.TextDisabled("Mount: each character picks its own, on its tab (fork)");
             }
             else
             {
-                bool hasMountOverride = ov.MountId.HasValue;
-                if (ImGui.Checkbox("##ovMount", ref hasMountOverride))
+                // (fork) no shared mount: a character's own starts as what all rode before
+                if (!ov.MountId.HasValue)
                 {
-                    if (hasMountOverride) { ov.MountId = C.MountId; ov.MountName = C.MountName; }
-                    else { ov.MountId = null; ov.MountName = null; }
+                    ov.MountId = C.MountId;
+                    ov.MountName = C.MountName;
                     C.Save();
                 }
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(hasMountOverride
-                        ? "Override active — click to inherit from Global"
-                        : "Click to override mount for this character");
-                ImGui.SameLine();
 
-                using (ImRaii.Disabled(!hasMountOverride))
-                {
-                    if (ImGui.Button("Select Mounting Option##charMount"))
-                        OpenMountPopup();
-                    ImGui.SameLine();
-                    ImGui.AlignTextToFramePadding();
-                    ImGui.Text($"Mount: {effectiveMountName}");
-                }
+                if (ImGui.Button("Select Mounting Option##charMount"))
+                    OpenMountPopup();
+                ImGui.SameLine();
+                ImGui.AlignTextToFramePadding();
+                ImGui.Text($"Mount: {effectiveMountName} (per character, fork)");
             }
 
             // Shared popup — writes to ov if present, else to C directly
